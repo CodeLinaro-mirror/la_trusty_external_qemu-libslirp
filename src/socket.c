@@ -536,7 +536,8 @@ void sorecvfrom(struct socket *so)
                 struct sock_extended_err *ee =
                     (struct sock_extended_err *) CMSG_DATA(cmsg);
 
-                if (ee->ee_origin == SO_EE_ORIGIN_ICMP) {
+                if (so->so_lfamily == AF_INET &&
+                    ee->ee_origin == SO_EE_ORIGIN_ICMP) {
                     /* Got an ICMP error, forward it */
                     struct sockaddr_in *sin;
 
@@ -550,7 +551,8 @@ void sorecvfrom(struct socket *so)
                 struct sock_extended_err *ee =
                     (struct sock_extended_err *) CMSG_DATA(cmsg);
 
-                if (ee->ee_origin == SO_EE_ORIGIN_ICMP6) {
+                if (so->so_lfamily == AF_INET6 &&
+                    ee->ee_origin == SO_EE_ORIGIN_ICMP6) {
                     /* Got an ICMPv6 error, forward it */
                     struct sockaddr_in6 *sin6;
 
@@ -959,6 +961,23 @@ void sofwdrain(struct socket *so)
         sofcantsendmore(so);
 }
 
+bool slirp_is_dns_addr4(Slirp *s, struct in_addr addr)
+{
+    if (s->disable_dns) {
+        return false;
+    }
+    uint32_t dns_base = ntohl(s->vnameserver_addr.s_addr);
+    uint32_t faddr = ntohl(addr.s_addr);
+    if (faddr == dns_base) {
+        return true;
+    }
+    if (s->host_dns_count > 0) {
+        uint32_t offset = faddr - dns_base;
+        return offset < s->host_dns_count;
+    }
+    return false;
+}
+
 static bool sotranslate_out4(Slirp *s, struct socket *so, struct sockaddr_in *sin)
 {
     if (!s->disable_dns) {
@@ -1023,12 +1042,14 @@ static bool sotranslate_out4(Slirp *s, struct socket *so, struct sockaddr_in *si
     return true;
 }
 
-static bool is_dns_addr6(Slirp *s, const struct in6_addr *addr)
+bool slirp_is_dns_addr6(Slirp *s, const struct in6_addr *addr)
 {
+    if (s->disable_dns) {
+        return false;
+    }
     struct in6_addr dns_base = s->vnameserver_addr6;
-    int count = s->host_dns_count > 0 ? s->host_dns_count : 1;
-    int n;
-    for (n = 0; n < count; ++n) {
+    size_t count = s->host_dns_count > 0 ? s->host_dns_count : 1;
+    for (size_t n = 0; n < count; ++n) {
         if (in6_equal(addr, &dns_base)) {
             return true;
         }
@@ -1047,7 +1068,7 @@ static bool is_dns_addr6(Slirp *s, const struct in6_addr *addr)
 
 static bool sotranslate_out6(Slirp *s, struct socket *so, struct sockaddr_in6 *sin)
 {
-    if (!s->disable_dns && is_dns_addr6(s, &so->so_faddr6)) {
+    if (slirp_is_dns_addr6(s, &so->so_faddr6)) {
         if (so->so_fport6 != htons(53)) {
             return false;
         }
@@ -1192,7 +1213,7 @@ void sotranslate_in(struct socket *so, struct sockaddr_storage *addr)
         addr->ss_family = AF_INET6;
         sin6->sin6_addr = so->so_faddr6;
         /* Restore DNS port to 53 for guest resolver */
-        if (is_dns_addr6(slirp, &so->so_faddr6)) {
+        if (slirp_is_dns_addr6(slirp, &so->so_faddr6)) {
             sin6->sin6_port = so->so_fport6;
         }
         return;
@@ -1230,7 +1251,7 @@ void sotranslate_in(struct socket *so, struct sockaddr_storage *addr)
             }
 
             /* Restore DNS port to 53 for guest resolver */
-            if (is_dns_addr6(slirp, &so->so_faddr6)) {
+            if (slirp_is_dns_addr6(slirp, &so->so_faddr6)) {
                 sin6->sin6_port = so->so_fport6;
             }
         }

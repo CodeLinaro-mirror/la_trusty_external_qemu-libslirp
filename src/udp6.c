@@ -96,7 +96,10 @@ void udp6_input(struct mbuf *m)
     if (so == NULL) {
         /* If there's no socket for this packet, create one. */
         so = socreate(slirp, IPPROTO_UDP);
-        if (udp_attach(so, AF_INET6) == -1) {
+        if (udp_attach(so, AF_INET6) == -1 &&
+            (uh->uh_dport != htons(53) ||
+             !slirp_is_dns_addr6(slirp, &ip->ip_dst) ||
+             udp_attach(so, AF_INET) == -1)) {
             DEBUG_MISC(" udp6_attach errno = %d-%s", errno, strerror(errno));
             sofree(so);
             goto bad;
