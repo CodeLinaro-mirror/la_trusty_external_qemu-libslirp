@@ -16,11 +16,11 @@ void icmp6_post_init(Slirp *slirp)
         return;
     }
 
-    slirp->ra_timer =
-        slirp_timer_new(slirp, SLIRP_TIMER_RA, NULL);
+    slirp->ra_init_count = 0;
+    slirp->ra_timer = slirp_timer_new(slirp, SLIRP_TIMER_RA, NULL);
     slirp->cb->timer_mod(slirp->ra_timer,
                          slirp->cb->clock_get_ns(slirp->opaque) / SCALE_MS +
-                             NDP_Interval,
+                             NDP_InitialRtrAdvInterval,
                          slirp->opaque);
 }
 
@@ -185,14 +185,15 @@ static void ndp_send_ra(Slirp *slirp)
     t->m_data += NDPOPT_PREFIXINFO_LEN;
     pl_size += NDPOPT_PREFIXINFO_LEN;
 
-    /* Prefix information (NDP option) */
-    if (get_dns6_addr(&addr, &scope_id) >= 0) {
-        /* Host system does have an IPv6 DNS server, announce our proxy.  */
+    /* Recursive DNS Server (NDP option, RFC 8106) */
+    if (!slirp->disable_dns &&
+        (slirp->host_dns_count > 0 || get_dns6_addr(&addr, &scope_id) >= 0)) {
+        /* Host or custom DNS is configured; announce our IPv6 proxy. */
         struct ndpopt *opt3 = mtod(t, struct ndpopt *);
         opt3->ndpopt_type = NDPOPT_RDNSS;
         opt3->ndpopt_len = NDPOPT_RDNSS_LEN / 8;
         opt3->ndpopt_rdnss.reserved = 0;
-        opt3->ndpopt_rdnss.lifetime = htonl(2 * NDP_MaxRtrAdvInterval);
+        opt3->ndpopt_rdnss.lifetime = htonl(NDP_AdvRDNSSLifetime);
         opt3->ndpopt_rdnss.addr = slirp->vnameserver_addr6;
         t->m_data += NDPOPT_RDNSS_LEN;
         pl_size += NDPOPT_RDNSS_LEN;
@@ -210,11 +211,21 @@ static void ndp_send_ra(Slirp *slirp)
 
 void ra_timer_handler(Slirp *slirp, void *unused)
 {
+    int64_t delay_ms;
+
+    ndp_send_ra(slirp);
+    if (slirp->ra_init_count < NDP_MaxInitialRtrAdvertisements) {
+        slirp->ra_init_count++;
+    }
+    if (slirp->ra_init_count < NDP_MaxInitialRtrAdvertisements) {
+        delay_ms = NDP_InitialRtrAdvInterval;
+    } else {
+        delay_ms = NDP_Interval;
+    }
     slirp->cb->timer_mod(slirp->ra_timer,
                          slirp->cb->clock_get_ns(slirp->opaque) / SCALE_MS +
-                             NDP_Interval,
+                             delay_ms,
                          slirp->opaque);
-    ndp_send_ra(slirp);
 }
 
 /*

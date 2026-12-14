@@ -198,7 +198,10 @@ struct ndpopt {
  */
 #define NDP_IsRouter 1
 #define NDP_AdvSendAdvertisements 1
-#define NDP_MaxRtrAdvInterval 600000
+/* Tighter intervals (ms) within RFC 4861 caps (16s / 1800s) for recovery. */
+#define NDP_MaxInitialRtrAdvertisements 3
+#define NDP_InitialRtrAdvInterval 3000
+#define NDP_MaxRtrAdvInterval 30000
 #define NDP_MinRtrAdvInterval                                   \
     ((NDP_MaxRtrAdvInterval >= 9) ? NDP_MaxRtrAdvInterval / 3 : \
                                     NDP_MaxRtrAdvInterval)
@@ -208,7 +211,9 @@ struct ndpopt {
 #define NDP_AdvReachableTime 0
 #define NDP_AdvRetransTime 0
 #define NDP_AdvCurHopLimit 64
-#define NDP_AdvDefaultLifetime ((3 * NDP_MaxRtrAdvInterval) / 1000)
+/* Pin 1800s so router and RDNSS lifetimes stay above Android's 180s minimum. */
+#define NDP_AdvDefaultLifetime 1800
+#define NDP_AdvRDNSSLifetime NDP_AdvDefaultLifetime
 #define NDP_AdvValidLifetime 86400
 #define NDP_AdvOnLinkFlag 1
 #define NDP_AdvPrefLifetime 14400
