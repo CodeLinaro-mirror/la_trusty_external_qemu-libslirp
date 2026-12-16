@@ -203,7 +203,6 @@ struct iovec; /* For win32 */
 size_t sopreprbuf(struct socket *so, struct iovec *iov, int *np);
 int soreadbuf(struct socket *so, const char *buf, int size);
 
-bool slirp_is_dns_addr4(Slirp *s, struct in_addr addr);
 bool slirp_is_dns_addr6(Slirp *s, const struct in6_addr *addr);
 int sotranslate_out(struct socket *, struct sockaddr_storage *);
 void sotranslate_in(struct socket *, struct sockaddr_storage *);

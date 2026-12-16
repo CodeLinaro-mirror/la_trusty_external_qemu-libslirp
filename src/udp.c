@@ -178,10 +178,7 @@ void udp_input(register struct mbuf *m, int iphlen)
          * create one
          */
         so = socreate(slirp, IPPROTO_UDP);
-        if (udp_attach(so, AF_INET) == -1 &&
-            (uh->uh_dport != htons(53) ||
-             !slirp_is_dns_addr4(slirp, ip->ip_dst) ||
-             udp_attach(so, AF_INET6) == -1)) {
+        if (udp_attach(so, AF_INET) == -1) {
             DEBUG_MISC(" udp_attach errno = %d-%s", errno, strerror(errno));
             sofree(so);
             goto bad;
