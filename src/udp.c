@@ -178,7 +178,10 @@ void udp_input(register struct mbuf *m, int iphlen)
          * create one
          */
         so = socreate(slirp, IPPROTO_UDP);
-        if (udp_attach(so, AF_INET) == -1) {
+        if (udp_attach(so, AF_INET) == -1 &&
+            (uh->uh_dport != htons(53) ||
+             !slirp_is_dns_addr4(slirp, ip->ip_dst) ||
+             udp_attach(so, AF_INET6) == -1)) {
             DEBUG_MISC(" udp_attach errno = %d-%s", errno, strerror(errno));
             sofree(so);
             goto bad;
@@ -332,15 +335,17 @@ int udp_attach(struct socket *so, unsigned short af)
 
         so->so_expire = curtime + SO_EXPIRE;
         slirp_insque(so, &so->slirp->udb);
+        so->slirp->cb->register_poll_fd(so->s, so->slirp->opaque);
     }
-    so->slirp->cb->register_poll_fd(so->s, so->slirp->opaque);
     return (so->s);
 }
 
 void udp_detach(struct socket *so)
 {
-    so->slirp->cb->unregister_poll_fd(so->s, so->slirp->opaque);
-    closesocket(so->s);
+    if (so->s != -1) {
+        so->slirp->cb->unregister_poll_fd(so->s, so->slirp->opaque);
+        closesocket(so->s);
+    }
     sofree(so);
 }
 
@@ -371,6 +376,7 @@ int udp_reattach(struct socket *so, unsigned short af)
         if (slirp_bind_outbound(so, af) != 0) {
             closesocket(so->s);
             so->s = -1;
+            so->so_state &= ~SS_ISFCONNECTED;
             return -1;
         }
 
@@ -398,6 +404,8 @@ int udp_reattach(struct socket *so, unsigned short af)
         }
 #endif
         so->slirp->cb->register_poll_fd(so->s, so->slirp->opaque);
+    } else {
+        so->so_state &= ~SS_ISFCONNECTED;
     }
     return so->s;
 }
