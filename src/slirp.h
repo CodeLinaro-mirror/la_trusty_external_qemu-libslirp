@@ -200,6 +200,7 @@ struct Slirp {
 
     GRand *grand;
     void *ra_timer;
+    unsigned ra_init_count;
 
     bool enable_emu;
 

@@ -961,23 +961,6 @@ void sofwdrain(struct socket *so)
         sofcantsendmore(so);
 }
 
-bool slirp_is_dns_addr4(Slirp *s, struct in_addr addr)
-{
-    if (s->disable_dns) {
-        return false;
-    }
-    uint32_t dns_base = ntohl(s->vnameserver_addr.s_addr);
-    uint32_t faddr = ntohl(addr.s_addr);
-    if (faddr == dns_base) {
-        return true;
-    }
-    if (s->host_dns_count > 0) {
-        uint32_t offset = faddr - dns_base;
-        return offset < s->host_dns_count;
-    }
-    return false;
-}
-
 static bool sotranslate_out4(Slirp *s, struct socket *so, struct sockaddr_in *sin)
 {
     if (!s->disable_dns) {
